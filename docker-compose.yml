@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  # Сервис базы данных
+  student_db:
+    image: postgres:16
+    container_name: student_db
+    restart: unless-stopped
+    ports:
+      - "5440:5432"
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${DB_POSTGRES_PASSWORD}
+    volumes:
+      - student_db:/var/lib/postgresql/data
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_POSTGRES_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - app_network
+
+  # Сервис приложения
+  app:
+    build:
+      context: ./src
+      dockerfile: Dockerfile
+    container_name: student_app
+    ports:
+      - "8000:8000"
+    environment:
+      DB_HOST: student_db
+      DB_NAME: ${DB_NAME}
+      DB_POSTGRES_USER: ${DB_POSTGRES_USER}
+      DB_POSTGRES_PASSWORD: ${DB_POSTGRES_PASSWORD}
+      DB_PORT: 5432
+    volumes:
+      - ./src:/app
+      - ./csv:/csv
+    depends_on:
+      student_db:
+        condition: service_healthy
+    networks:
+      - app_network
+
+networks:
+  app_network:
+    driver: bridge
+
+volumes:
+  student_db:
